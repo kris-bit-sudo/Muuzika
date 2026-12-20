@@ -1,19 +1,5 @@
-# Contributing
+# Contributing to Muuzika
 
-Please open an issue before a large change. Use synthetic audio and metadata;
-do not connect automated tests to a personal server.
+Build on Windows x64 using the Rust MSVC toolchain and the Windows SDK as described in README.md. Run `cargo test --release --locked` and `cargo build --release --locked` before submitting changes.
 
-Windows / Python 3.12 setup:
-
-```powershell
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements-release.txt
-.venv\Scripts\python.exe -m unittest discover -s tests -v
-.venv\Scripts\python.exe tests/ui_smoke.py
-```
-
-Use `MUUZIKA_DATA_DIR` for isolated manual tests. Keep preferences outside the
-source tree. Preserve English UI labels, explicit server sync, keyboard access
-and saved appearance behavior. Include reproduction steps for fixes.
-
-See LICENSE for the project's GNU GPL version 3 license.
+For UI changes, check the player at all three heights and test the controls after moving the window. Use synthetic tracks and a mock server for tests. Keep personal files, credentials and local build output out of commits.

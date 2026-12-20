@@ -17,4 +17,4 @@ assignees: ''
 
 **Screenshot (optional)**
 Remove personal song names, server addresses and credentials before attaching.
-Never attach player_data.json or an API password.
+Never attach library.json or an API password.

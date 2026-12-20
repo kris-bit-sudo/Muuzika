@@ -1,14 +1,5 @@
 # Security
 
-Do not post passwords, tokens, personal server URLs or player_data.json in
-public issues. Report ordinary UI defects using the bug template.
+Never post credentials, server addresses, library.json, cached audio or private song names in public issues. For suspected vulnerabilities, use GitHub private vulnerability reporting if available. Otherwise request a private contact channel without posting exploit details.
 
-Before publishing, the maintainer should enable GitHub private vulnerability
-reporting under repository Settings > Security. Until a private reporting route
-exists, do not publish exploit details or credentials in an issue.
-
-TLS verification is enabled by default. Library synchronization is explicit.
-Uncached tracks download when played. Credentials use the Windows keyring when
-available; tests disable credentials and block network requests.
-
-This beta is unsigned and has not received an independent security audit.
+Muuzika uses HTTPS for remote libraries and Windows Credential Manager for server secrets. Synchronization is explicit. Uncached songs are downloaded on playback. Windows releases are unsigned.
