@@ -1,12 +1,14 @@
-# Muuzika 4.0.0
+# Muuzika 4.0.1
 
 A compact music player for Windows x64, built with Rust and Slint. Vibe-coded by kris.
 
 ## Run
 
-Download **Muuzika-4.0.0-Windows-x64.zip** from [Releases](https://github.com/kris-bit-sudo/Muuzika/releases), extract the folder and run **Muuzika.exe**. No Python or Rust installation is needed. The executable is unsigned.
+Download **Muuzika-4.0.1-Windows-x64.zip** from [Releases](https://github.com/kris-bit-sudo/Muuzika/releases), extract the folder and run **Muuzika.exe**. No Python or Rust installation is needed. The executable is unsigned.
 
 - Use **+** to add local MP3, FLAC, WAV or Ogg files. Click a track to play it.
+- Drag tracks in the player to reorder them. Right-click a song or use its three-dot menu to move it to the top, up, down, to the bottom or to another playlist. Moving the current song to another list stops playback. Files stay in place.
+- Choose Windows or Mac under **Settings → Style → Title bar**. The green dot cycles through the three window heights. Use **Corners** to choose Square (default) or Rounded.
 - Use the search arrows to move between matches. Scroll over the volume slider for five-point steps.
 - Choose **MENU → Library → Playlists** to manage lists. In Library, click a song to toggle membership in the active playlist.
 - Under **Settings → Audio**, adjust bass, mids and treble or enable loudness normalization. Changes take effect when a track starts. First playback may take longer while Muuzika measures the track. The target is −18 LUFS, subject to peak protection.

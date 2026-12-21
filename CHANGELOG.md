@@ -1,3 +1,9 @@
+# Muuzika 4.0.1
+
+- Reorder tracks by dragging or use the track menu to move them between playlists.
+- Choose the native Windows title bar or Mac controls with three small buttons on the left and the original Muuzika icon in the center.
+- Choose Square (default) or Rounded corners in Settings → Style. Both preferences are saved.
+
 # Muuzika 4.0.0
 
 First stable release of the Rust player for Windows x64.

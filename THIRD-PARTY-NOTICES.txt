@@ -1,4 +1,4 @@
-Muuzika 4.0.0 - Windows build dependencies and license notices
+Muuzika 4.0.1 - Windows build dependencies and license notices
 Includes build tools and transitive dependencies.
 
 

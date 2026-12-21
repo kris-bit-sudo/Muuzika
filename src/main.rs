@@ -86,7 +86,7 @@ impl Deck {
                 w.set_status("Measuring volume…".into());
                 std::thread::spawn(move || {
                     let gain = audio::measure(&path, tone, &cancel);
-                    let _ = tx.send(Event::Gain(token, i, key, gain));
+                    let _ = tx.send(Event::Gain(token, key, gain));
                 });
                 return;
             }
@@ -210,6 +210,10 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut args = std::env::args_os().skip(1).peekable();
     let test = args.peek().is_some_and(|a| a == "--self-test");
     if test {
+        std::panic::set_hook(Box::new(|info| {
+            let _ = std::fs::write("test-panic.txt", info.to_string());
+            std::process::exit(1);
+        }));
         args.next();
         w.set_volume(0)
     }
@@ -237,6 +241,15 @@ fn main() -> Result<(), slint::PlatformError> {
             d.borrow_mut().command(&w, a.as_str())
         }
     });
+    let (weak, d) = (w.as_weak(), deck.clone());
+    w.on_reorder(move |a, b| {
+        d.borrow_mut()
+            .reorder(&weak.unwrap(), a as usize, b as usize)
+    });
+    let (weak, d) = (w.as_weak(), deck.clone());
+    w.on_move_options(move |i| d.borrow_mut().move_options(&weak.unwrap(), i as usize));
+    let (weak, d) = (w.as_weak(), deck.clone());
+    w.on_transfer(move |i| d.borrow_mut().transfer(&weak.unwrap(), i as usize));
     let (weak, d) = (w.as_weak(), deck.clone());
     w.on_choose(move |i| {
         let mut p = d.borrow_mut();
@@ -322,11 +335,49 @@ fn self_test(w: &Player, deck: Rc<RefCell<Deck>>) {
             w.get_total()
         );
         assert!(w.get_playing() && w.get_progress() > 0.);
+        assert!(colors::native_caption(&w));
+        report.push_str("native_frame=ok ");
         assert!(!deck.borrow().db.gains.is_empty());
         if let Ok(p) = w.window().take_snapshot() {
             std::fs::write("preview.rgba", p.as_bytes()).unwrap();
             report.push_str(&format!("{}x{} ", p.width(), p.height()));
         }
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let gesture = |x, y, end| {
+            let position = slint::LogicalPosition::new(x, y);
+            let button = PointerEventButton::Left;
+            w.window()
+                .dispatch_event(WindowEvent::PointerMoved { position });
+            w.window()
+                .dispatch_event(WindowEvent::PointerPressed { position, button });
+            let position = slint::LogicalPosition::new(x, end);
+            w.window()
+                .dispatch_event(WindowEvent::PointerMoved { position });
+            w.window()
+                .dispatch_event(WindowEvent::PointerReleased { position, button });
+        };
+        gesture(100., 109., 129.);
+        assert_eq!(w.get_current(), 1);
+        assert!(w.get_playing());
+        assert_eq!(deck.borrow().files[1].title, "Green Room");
+        let probe = Player::new().unwrap();
+        colors::install(&probe);
+        let mut saved = Deck {
+            dir: deck.borrow().dir.clone(),
+            ..Default::default()
+        };
+        saved.init(&probe, true);
+        assert_eq!(saved.files[1].title, "Green Room");
+        gesture(100., 129., 109.);
+        assert_eq!(w.get_current(), 0);
+        gesture(366., 129., 129.);
+        assert_eq!(w.get_page(), 7);
+        std::fs::write("move.rgba", w.window().take_snapshot().unwrap().as_bytes()).unwrap();
+        w.invoke_transfer(0);
+        assert_eq!(w.get_page(), 7);
+        assert_eq!(deck.borrow().files.len(), 2);
+        w.invoke_action("player".into());
+        report.push_str("drag=ok duplicate=ok ");
         w.invoke_action("play".into());
         report.push_str(&format!("paused={} ", !w.get_playing()));
         w.invoke_seek(0.5);
@@ -351,6 +402,20 @@ fn self_test(w: &Player, deck: Rc<RefCell<Deck>>) {
                 w.get_current(),
                 !w.get_playing()
             ));
+            w.invoke_action("lists".into());
+            w.set_name("Empty list".into());
+            w.invoke_action("new".into());
+            w.invoke_action("lists".into());
+            w.invoke_choose(0);
+            w.invoke_action("open".into());
+            w.invoke_move_options(1);
+            w.invoke_transfer(1);
+            assert_eq!(deck.borrow().files.len(), 1);
+            w.invoke_action("lists".into());
+            w.invoke_choose(2);
+            w.invoke_action("open".into());
+            assert_eq!(deck.borrow().files[0].title, "Night Drive");
+            report.push_str(" transfer=ok ");
             for page in ["menu", "settings", "style", "library", "server", "lists"] {
                 w.invoke_action(page.into());
                 if let Ok(p) = w.window().take_snapshot() {
@@ -360,7 +425,7 @@ fn self_test(w: &Player, deck: Rc<RefCell<Deck>>) {
             w.invoke_action("player".into());
             w.invoke_level(37);
             let scroll = |x, y, delta_y| {
-                let position = slint::LogicalPosition::new(x, y + 30.0_f32);
+                let position = slint::LogicalPosition::new(x, y);
                 w.window()
                     .dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
                 w.window()
@@ -400,7 +465,10 @@ fn self_test(w: &Player, deck: Rc<RefCell<Deck>>) {
                 " black={}",
                 !w.get_green_icon() && colors::verify_frame(&w)
             ));
+            assert!(!w.get_rounded_corners());
+            w.set_rounded_corners(true);
             w.set_green_icon(true);
+            w.set_mac_controls(true);
             w.invoke_action("apply".into());
             report.push_str(&format!(" green={}", colors::verify_frame(&w)));
             let restored = Player::new().unwrap();
@@ -411,10 +479,14 @@ fn self_test(w: &Player, deck: Rc<RefCell<Deck>>) {
             };
             fresh.init(&restored, true);
             assert!(restored.get_green_icon());
+            assert!(restored.get_mac_controls());
+            assert!(restored.get_rounded_corners());
+            report.push_str(" corners=ok");
             assert_eq!(restored.get_theme(), 6);
             restored.show().unwrap();
             colors::refresh_after_layout(&restored);
             report.push_str(" restored_icon=ok");
+            w.set_rounded_corners(false);
             w.set_extra(100);
             w.set_theme(1);
             w.invoke_action("apply".into());
@@ -423,14 +495,17 @@ fn self_test(w: &Player, deck: Rc<RefCell<Deck>>) {
             Timer::single_shot(Duration::from_millis(400), move || {
                 let w = weak.unwrap();
                 assert!(colors::verify_frame(&restored));
+                assert!(!colors::native_caption(&restored));
+                assert!(!colors::native_caption(&w));
                 let snap = restored.window().take_snapshot().unwrap();
-                std::fs::write("restored.rgba",snap.as_bytes()).unwrap();
+                std::fs::write("restored.rgba", snap.as_bytes()).unwrap();
                 report.push_str(" startup_icon=ok");
                 if let Ok(p) = w.window().take_snapshot() {
                     report.push_str(&format!(" after_resize={}", colors::verify_frame(&w)));
                     report.push_str(&format!(" resized={}x{}", p.width(), p.height()));
                     std::fs::write("large.rgba", p.as_bytes()).unwrap();
                 }
+                report.push_str(" mac_frame=ok");
                 std::fs::write("test-result.txt", report).unwrap();
                 slint::quit_event_loop().unwrap();
             });

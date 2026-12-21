@@ -42,6 +42,10 @@ pub struct Data {
     #[serde(default)]
     pub green_icon: bool,
     #[serde(default)]
+    pub mac_controls: bool,
+    #[serde(default)]
+    pub rounded_corners: bool,
+    #[serde(default)]
     pub extra: i32,
     #[serde(default)]
     pub gains: std::collections::HashMap<String, f32>,
@@ -51,9 +55,9 @@ pub struct Data {
     server: Server,
 }
 pub enum Event {
-    Gain(usize, usize, String, Option<f32>),
+    Gain(usize, String, Option<f32>),
     Sync(Option<usize>, Result<Vec<Track>, &'static str>),
-    Audio(usize, usize, Result<(), &'static str>),
+    Audio(usize, Result<(), &'static str>),
 }
 impl Deck {
     pub fn init(&mut self, w: &Player, test: bool) {
@@ -95,6 +99,8 @@ impl Deck {
         w.set_mid(self.db.tone.mid);
         w.set_high(self.db.tone.high);
         w.set_green_icon(self.db.green_icon);
+        w.set_mac_controls(self.db.mac_controls);
+        w.set_rounded_corners(self.db.rounded_corners);
         w.set_theme(self.db.theme.clamp(0, 25));
         w.set_extra(self.db.extra.clamp(0, 200));
         self.fields(w);
@@ -107,9 +113,12 @@ impl Deck {
         w.set_api(self.db.server.api)
     }
     pub fn save(&mut self, w: &Player) {
+        self.persist(w);
+    }
+    fn persist(&mut self, w: &Player) -> bool {
         self.db.lists[self.db.active].songs = self.files.clone();
         if self.dir.as_os_str().is_empty() {
-            return;
+            return false;
         }
         let write = || -> std::io::Result<()> {
             let mut f = tempfile::NamedTempFile::new_in(&self.dir)?;
@@ -120,7 +129,136 @@ impl Deck {
         };
         if self.readonly || write().is_err() {
             w.set_notice("Unable to save library".into());
+            return false;
         }
+        true
+    }
+
+    pub fn move_options(&mut self, w: &Player, row: usize) {
+        if w.get_page() != 0 {
+            return;
+        }
+        let Some(&i) = self.rows.get(row) else { return };
+        w.set_moving_index(i as i32);
+        w.set_moving_title(self.files[i].title.clone().into());
+        w.set_queue_length(self.files.len() as i32);
+        let names: Vec<slint::SharedString> = self
+            .db
+            .lists
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != self.db.active)
+            .map(|(_, p)| p.name.clone().into())
+            .collect();
+        w.set_destinations(Rc::new(VecModel::from(names)).into());
+        self.page(w, 7);
+        if w.get_current() == i as i32 && (self.sink.is_some() || self.pending) {
+            w.set_notice("Moving this track to another playlist stops playback.".into());
+        }
+    }
+
+    pub fn reorder(&mut self, w: &Player, from: usize, to: usize) {
+        let (a, b) = match w.get_page() {
+            0 => {
+                let (Some(&a), Some(&b)) = (self.rows.get(from), self.rows.get(to)) else {
+                    return;
+                };
+                (a, b)
+            }
+            7 => (from, to),
+            _ => return,
+        };
+        if a >= self.files.len() || b >= self.files.len() {
+            return;
+        }
+        if a != b {
+            let item = self.files.remove(a);
+            self.files.insert(b, item);
+            if !self.persist(w) {
+                let item = self.files.remove(b);
+                self.files.insert(a, item);
+                self.db.lists[self.db.active].songs = self.files.clone();
+                return;
+            }
+            let remap = |i: usize| {
+                if i == a {
+                    b
+                } else if a < i && i <= b {
+                    i - 1
+                } else if b <= i && i < a {
+                    i + 1
+                } else {
+                    i
+                }
+            };
+            if w.get_current() >= 0 {
+                w.set_current(remap(w.get_current() as usize) as i32);
+            }
+            for i in &mut self.history {
+                *i = remap(*i);
+            }
+        }
+        if w.get_page() == 7 {
+            self.page(w, 0)
+        } else {
+            self.cursor = to;
+            w.set_notice("".into());
+            self.refresh(w);
+        }
+    }
+
+    pub fn transfer(&mut self, w: &Player, choice: usize) {
+        if w.get_page() != 7 {
+            return;
+        }
+        let i = w.get_moving_index() as usize;
+        let Some(dest) = (0..self.db.lists.len())
+            .filter(|&j| j != self.db.active)
+            .nth(choice)
+        else {
+            return;
+        };
+        let Some(track) = self.files.get(i) else {
+            return;
+        };
+        let key = track.key();
+        if self.db.lists[dest].songs.iter().any(|t| t.key() == key) {
+            w.set_notice("Already in that playlist. Nothing moved.".into());
+            return;
+        }
+        self.db.lists[dest].songs.push(self.files.remove(i));
+        if !self.persist(w) {
+            let t = self.db.lists[dest].songs.pop().unwrap();
+            self.files.insert(i, t);
+            self.db.lists[self.db.active].songs = self.files.clone();
+            return;
+        }
+        if w.get_current() == i as i32 {
+            self.reset(w);
+            if !self.files.is_empty() {
+                w.set_current(i.min(self.files.len() - 1) as i32);
+                w.set_status("Press Play to start".into());
+            }
+        } else if w.get_current() > i as i32 {
+            w.set_current(w.get_current() - 1);
+        }
+        self.history.retain(|&j| j != i);
+        for j in &mut self.history {
+            if *j > i {
+                *j -= 1;
+            }
+        }
+        self.page(w, 0);
+        let message = slint::SharedString::from(format!("Moved to {}", self.db.lists[dest].name));
+        w.set_notice(message.clone());
+        let weak = w.as_weak();
+        Timer::single_shot(Duration::from_secs(2), move || {
+            if let Some(window) = weak.upgrade() {
+                if window.get_notice() == message {
+                    window.set_notice("".into());
+                }
+            }
+        });
     }
     pub fn refresh(&mut self, w: &Player) {
         let page = w.get_page();
@@ -304,6 +442,8 @@ impl Deck {
                 };
                 self.db.theme = w.get_theme();
                 self.db.green_icon = w.get_green_icon();
+                self.db.mac_controls = w.get_mac_controls();
+                self.db.rounded_corners = w.get_rounded_corners();
                 colors::caption(w);
                 colors::refresh_after_layout(w);
                 self.db.extra = w.get_extra();
@@ -467,12 +607,13 @@ impl Deck {
         w.set_status("Opening remote track…".into());
         std::thread::spawn(move || {
             let r = Cloud::connect(s).and_then(|c| c.download(&id, &path));
-            let _ = tx.send(Event::Audio(token, i, r));
+            let _ = tx.send(Event::Audio(token, r));
         });
     }
     pub fn event(&mut self, w: &Player, e: Event) {
         match e {
-            Event::Gain(token, i, key, result) if token == self.token => {
+            Event::Gain(token, key, result) if token == self.token => {
+                let i = w.get_current() as usize;
                 self.pending = false;
                 if let Some(g) = result {
                     self.db.gains.insert(key, g);
@@ -482,7 +623,8 @@ impl Deck {
                     w.set_status("Could not measure volume".into())
                 }
             }
-            Event::Audio(token, i, r) if token == self.token => {
+            Event::Audio(token, r) if token == self.token => {
+                let i = w.get_current() as usize;
                 self.pending = false;
                 match r {
                     Ok(()) => self.start(w, i),

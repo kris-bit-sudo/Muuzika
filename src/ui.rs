@@ -51,12 +51,17 @@ component Field inherits Rectangle {
     edit := TextInput {x:root.search ? 30px : 10px;width:parent.width - self.x - 10px;height:parent.height;vertical-alignment:center;color:Palette.p.fieldink;font-size:14px;single-line:true;text <=> root.value;input-type:root.secret ? password : text;key-pressed(event)=>{if root.search && event.text == Key.Escape { self.clear-focus(); root.value=""; root.edited();return accept;}return reject;}edited=>{root.edited();}accepted=>{root.submit();}}
 }
 export component Player inherits Window {
-    title: "Muuzika"; width:400px; no-frame:true; icon: green-icon ? @image-url("../zold.png") : @image-url("../fekete.png"); height:530px + extra * 1px; background:base;
+    title: "Muuzika"; width:400px; no-frame:mac-controls; icon: green-icon ? @image-url("../zold.png") : @image-url("../fekete.png"); height:500px + extra * 1px + header-height; background:base;
     in-out property <bool> normalize;
     in-out property <int> low;
     in-out property <int> mid;
     in-out property <int> high;
     in-out property <bool> green-icon;
+    in property <image> green-logo;
+    in property <image> black-logo;
+    in-out property <bool> mac-controls;
+    in-out property <bool> rounded-corners;
+    property <length> header-height: mac-controls ? 30px : 0px;
     in-out property <int> theme <=> Palette.index;
     in-out property <int> extra;
     property <color> base: Palette.p.base;
@@ -88,17 +93,25 @@ export component Player inherits Window {
     unfocus := FocusScope {width:0px;height:0px;}
     callback action(string);
     callback choose(int);
+    callback reorder(int,int);
+    callback move-options(int);
+    callback transfer(int);
+    in property <[string]> destinations;
+    in property <string> moving-title;
+    in property <int> moving-index;
+    in property <int> queue-length;
+    property <int> drag-from: -1;
+    property <int> drag-to: -1;
     callback seek(float);
     callback level(int);
     changed selected => { list.content-y = min(0px,max(list.height - list.content-height, (root.page==0 ? -20px : -32px) * (root.selected - 1))); }
     callback drag-window(float, float);
     callback minimize-window();
     callback exit-window();
-    Rectangle {x:0px;y:0px;width:root.width;height:30px;background:root.base;
-        Image {x:9px;y:7px;width:16px;height:16px;source:root.icon;}
-        Text {x:31px;width:195px;height:30px;text:"Muuzika";color:Palette.p.ink;font-size:12px;vertical-alignment:center;}
+    if root.mac-controls : Rectangle {x:0px;y:0px;width:root.width;height:30px;background:root.base;
+        Image {x:(parent.width - self.width)/2;y:7px;width:16px;height:16px;source:root.green-icon ? root.green-logo : root.black-logo;}
         title-drag := TouchArea {
-            x:0px; y:0px; width:308px; height:30px;
+            x:72px; y:0px; width:parent.width - 72px; height:30px;
             clicked => { unfocus.focus(); }
             moved => {
                 if self.pressed {
@@ -107,21 +120,28 @@ export component Player inherits Window {
                 }
             }
         }
-        Rectangle {x:308px;width:46px;height:30px;
-            Rectangle {x:18px;y:15px;width:10px;height:1px;background:Palette.p.ink;}
-            TouchArea {clicked=>{root.minimize-window();}}
-        }
-        Rectangle {x:354px;width:46px;height:30px;
-            Path {x:18px;y:10px;width:10px;height:10px;stroke:Palette.p.ink;stroke-width:1px;commands:"M0 0 L10 10 M0 10 L10 0";}
-            TouchArea {clicked=>{root.exit-window();}}
+        Rectangle {x:6px;y:1px;width:66px;height:28px;
+            for tint[i] in [#ff605c,#ffbd44,#36cf60] : Rectangle {
+                x:i*22px; width:22px;height:28px;
+                Rectangle {x:5px;y:8px;width:12px;height:12px;border-radius:6px;
+                    background:dot.pressed ? tint.darker(20%) : tint;
+                    border-width:1px;border-color:#00000025;
+                    if dot.has-hover : Path {x:3px;y:3px;width:6px;height:6px;stroke:#25231f;stroke-width:1.2px;
+                        commands:i==0 ? "M0 0 L8 8 M0 8 L8 0" : i==1 ? "M0 4 H8 M0 0 M8 8" : "M0 4 H8 M4 0 V8";}
+                }
+                dot := TouchArea {clicked=>{
+                    if i==0 {root.exit-window();} else if i==1 {root.minimize-window();}
+                    else {root.extra = root.extra>=200 ? 0 : root.extra+100;root.action("apply");}
+                }}
+            }
         }
     }
-    Rectangle {x:0px;y:30px;width:root.width;height:root.height - 30px;
-    Rectangle { x:5px; y:5px; width:390px; height:root.height - 40px; border-radius:16px; background:root.base;  border-width:1px; border-color:Palette.p.edge; }
+    Rectangle {x:0px;y:root.header-height;width:root.width;height:root.height - root.header-height;
+    Rectangle { x:5px; y:5px; width:390px; height:parent.height - 10px; border-radius:root.rounded-corners ? 16px : 0px; background:root.base;  border-width:1px; border-color:Palette.p.edge; }
 
     TouchArea {clicked=>{unfocus.focus();root.action("clear");}}
     if root.page!=0 : Key {x:19px;y:16px;width:34px;height:30px;symbol:"M0 7 L7 0 L9 2 L5 6 H16 V9 H5 L9 13 L7 15 Z";tap=>{root.action(root.page==3 || root.page==6 ? "settings" : root.page==2 ? "library" : root.page==5 ? "menu" : "player");}}
-    Text {x:115px;width:170px;horizontal-alignment:center;y:14px;height:32px;text:root.page==1 ? "Library" : root.page==2 ? "Playlists" : root.page==3 ? "Server" : root.page>=5 ? "Settings" : "Muuzika";font-size:19px;font-weight:600;color:Palette.p.ink;}
+    Text {x:115px;width:170px;horizontal-alignment:center;y:14px;height:32px;text:root.page==7 ? "Move track" : root.page==1 ? "Library" : root.page==2 ? "Playlists" : root.page==3 ? "Server" : root.page>=5 ? "Settings" : "Muuzika";font-size:19px;font-weight:600;color:Palette.p.ink;}
     if root.page==1 : Key {x:285px;y:16px;width:96px;height:31px;label:"Playlists";tap=>{root.action("lists");}}
     if root.page==0 : Key {x:306px;y:56px;width:34px;height:30px;symbol:"M6 0 H8 V6 H14 V8 H8 V14 H6 V8 H0 V6 H6 Z";tap=>{root.action("add");}}
     if root.page==0 : Key {x:347px;y:56px;width:34px;height:30px;symbol:"M4 13 C-1 13 -1 6 3 6 C4 -1 12 -1 13 5 C19 5 19 13 14 13 Z";tap=>{root.action("quick");}}
@@ -144,8 +164,50 @@ export component Player inherits Window {
             for song[i] in root.tracks : Rectangle {height:root.page==0 ? 20px : 32px;border-radius:3px;
                 background:i==root.selected ? root.accent : transparent;
                 Text {x:9px;width:34px;text:root.page==0 ? "♫" : i==root.marker ? "▶" : i+1;color:i==root.selected ? Palette.p.inverse : Palette.p.listink;vertical-alignment:center;font-size:12px;}
-                Text {x:root.page==0 ? 27px : 42px;width:parent.width - self.x - 7px;text:song;overflow:elide;vertical-alignment:center;color:i==root.selected ? Palette.p.inverse : Palette.p.listink;font-size:13px;}
-                hit:=TouchArea {mouse-cursor:pointer;clicked=>{root.choose(i);}}
+                Text {x:root.page==0 ? 27px : 42px;width:parent.width - self.x - (root.page==0 ? 32px : 7px);text:song;overflow:elide;vertical-alignment:center;color:i==root.selected ? Palette.p.inverse : Palette.p.listink;font-size:13px;}
+                if root.page==0 : Rectangle {x:min(parent.width,queue-hit.width) - 27px;width:24px;
+                    for dot in [4px,10px,16px] : Rectangle {x:dot;y:9px;width:3px;height:3px;border-radius:2px;background:i==root.selected ? Palette.p.inverse : Palette.p.listink;}
+                }
+                if root.page==0 && root.drag-to==i && root.drag-from!=i : Rectangle {
+                    y:i>root.drag-from ? 18px : 0px;height:2px;background:Palette.p.accent;
+                }
+                if root.page!=0 : TouchArea {mouse-cursor:pointer;clicked=>{root.choose(i);}}
+            }
+        }
+        // Capture the gesture outside recycled ListView rows so scrolling keeps the drag alive.
+        queue-hit := TouchArea {
+            x:5px;y:5px;width:list.width - (list.content-height>list.height ? 13px : 0px);height:list.height;enabled:root.page==0;
+            property <int> hover-index:floor((self.mouse-y - list.content-y)/20px);
+            mouse-cursor:root.drag-to>=0 ? grabbing : self.hover-index>=0 && self.hover-index<root.tracks.length ? pointer : default;
+            pointer-event(e)=>{
+                if e.kind==PointerEventKind.down {
+                    root.drag-from=self.hover-index>=0 && self.hover-index<root.tracks.length ? self.hover-index : -1;
+                    root.drag-to=-1;
+                } else if e.kind==PointerEventKind.up {
+                    if self.mouse-x>=0px && self.mouse-x<=self.width && self.mouse-y>=0px && self.mouse-y<=self.height {
+                        if root.drag-from>=0 {
+                            if root.drag-to>=0 {root.reorder(root.drag-from,root.drag-to);}
+                            else if e.button==PointerEventButton.right || self.pressed-x>=self.width - 30px {root.move-options(root.drag-from);}
+                            else if e.button==PointerEventButton.left {root.choose(root.drag-from);}
+                        } else {unfocus.focus();root.action("clear");}
+                    }
+                    root.drag-from=-1;root.drag-to=-1;
+                } else if e.kind==PointerEventKind.cancel {root.drag-from=-1;root.drag-to=-1;}
+            }
+            moved=>{
+                if self.pressed && root.drag-from>=0 && (root.drag-to>=0 || abs(self.mouse-y - self.pressed-y)>4px) {
+                    root.drag-to=clamp(self.hover-index,0,root.tracks.length - 1);
+                }
+            }
+            scroll-event(e)=>{
+                list.content-y=clamp(list.content-y + e.delta-y,min(0px,list.height - list.content-height),0px);
+                return accept;
+            }
+        }
+        Timer {interval:90ms;running:queue-hit.pressed && root.drag-to>=0 && (queue-hit.mouse-y<10px || queue-hit.mouse-y>queue-hit.height - 10px);
+            triggered=>{
+                list.content-y=clamp(list.content-y + (queue-hit.mouse-y<10px ? 20px : -20px),min(0px,list.height - list.content-height),0px);
+                root.drag-to=clamp(queue-hit.hover-index,0,root.tracks.length - 1);
             }
         }
     }
@@ -191,15 +253,35 @@ export component Player inherits Window {
         Key {x:110px;y:296px;width:140px;height:34px;label:"Server sync";lit:true;tap=>{root.action("sync");}}
         Key {x:260px;y:296px;width:100px;height:34px;label:"Forget";tap=>{root.action("forget");}}
         Text {width:parent.width;y:345px;height:45px;text:root.notice;wrap:word-wrap;color:Palette.p.title;font-size:14px;horizontal-alignment:center;}
-        Text {width:parent.width;y:396px;height:18px;text:"Muuzika 4.0.0   ·   Vibe-coded by kris";color:Palette.p.secondary;font-size:12px;horizontal-alignment:center;}
+        Text {width:parent.width;y:396px;height:18px;text:"Muuzika 4.0.1   ·   Vibe-coded by kris";color:Palette.p.secondary;font-size:12px;horizontal-alignment:center;}
     }
 
-    if root.page>=4 : Rectangle {x:19px;y:54px;width:362px;height:root.height - 100px;background:root.base;border-radius:10px;border-width:1px;border-color:Palette.p.edge;
+    if root.page>=4 : Rectangle {x:19px;y:54px;width:362px;height:parent.height - 70px;background:root.base;border-radius:10px;border-width:1px;border-color:Palette.p.edge;
         if root.page==4 : Rectangle {
             Text {y:24px;height:32px;text:"Where to?";font-size:20px;color:Palette.p.ink;horizontal-alignment:center;}
             for item[i] in ["Player","Library","Settings"] : Key {menuitem:true;symbol:i==0 ? "M0 0 L12 7 L0 14 Z" : i==1 ? "M0 0 H2 V2 H0 Z M4 0 H16 V2 H4 Z M0 6 H2 V8 H0 Z M4 6 H16 V8 H4 Z M0 12 H2 V14 H0 Z M4 12 H16 V14 H4 Z" : "M6 0 H10 L11 2 L13 1 L15 3 L14 5 L16 6 V10 L14 11 L15 13 L13 15 L11 14 L10 16 H6 L5 14 L3 15 L1 13 L2 11 L0 10 V6 L2 5 L1 3 L3 1 L5 2 Z M8 5 A3 3 0 1 0 8 11 A3 3 0 1 0 8 5 Z";x:22px;y:70px+i*64px;width:318px;height:51px;label:item;tap=>{root.action(i==0 ? "player" : i==1 ? "library" : "settings");}}
         }
-        if root.page>=5 : Rectangle {
+        if root.page==7 : Rectangle {
+            Text {x:15px;y:12px;width:332px;height:40px;text:root.moving-title;overflow:elide;horizontal-alignment:center;vertical-alignment:center;font-size:16px;font-weight:600;color:Palette.p.ink;}
+            Text {y:55px;height:23px;text:root.caption;horizontal-alignment:center;color:Palette.p.secondary;font-size:13px;overflow:elide;}
+            for label[k] in ["Top","Up","Down","Bottom"] : Key {
+                x:14px+k*85px;y:89px;width:79px;height:34px;label:label;
+                tap=>{root.reorder(root.moving-index,k==0 ? 0 : k==1 ? max(0,root.moving-index - 1) : k==2 ? min(root.queue-length - 1,root.moving-index+1) : root.queue-length - 1);}
+            }
+            Text {x:15px;y:142px;height:26px;text:"Move to another playlist";font-size:15px;font-weight:600;color:Palette.p.ink;}
+            if root.destinations.length==0 : Text {x:15px;y:183px;width:326px;height:64px;wrap:word-wrap;text:"Create another playlist in Library → Playlists first.";color:Palette.p.secondary;font-size:14px;}
+            ListView {x:15px;y:177px;width:332px;height:parent.height - 238px;
+                for destination[j] in root.destinations : Rectangle {height:42px;
+                    Rectangle {width:parent.width - 4px;height:37px;border-radius:6px;background:Palette.p.surface;
+                        Text {x:10px;width:parent.width - 40px;text:destination;overflow:elide;color:Palette.p.listink;font-size:14px;vertical-alignment:center;}
+                        Text {x:parent.width - 26px;width:22px;text:"→";color:Palette.p.listink;vertical-alignment:center;}
+                        TouchArea {mouse-cursor:pointer;clicked=>{root.transfer(j);}}
+                    }
+                }
+            }
+            Text {x:10px;y:parent.height - 55px;height:46px;width:342px;text:root.notice!="" ? root.notice : "Only playlist entries move. Files stay in place.";wrap:word-wrap;font-size:13px;color:Palette.p.secondary;horizontal-alignment:center;vertical-alignment:center;}
+        }
+        if root.page==5 || root.page==6 : Rectangle {
             for tab[i] in ["Audio","Style","Server"] : Key {x:14px+i*113px;y:16px;width:106px;height:32px;lit:root.page==5+i;label:tab;tap=>{root.action(i==0 ? "settings" : i==1 ? "style" : "server");}}
             if root.page==5 : Rectangle {
                 Key {x:16px;y:69px;width:330px;height:36px;lit:root.normalize;label:root.normalize ? "Normalize volume    ON" : "Normalize volume    OFF";tap=>{root.normalize = !root.normalize;root.action("apply");}}
@@ -215,7 +297,7 @@ export component Player inherits Window {
             }
             if root.page==6 : Rectangle {
                 Text {x:18px;y:55px;width:326px;height:26px;text:Palette.p.name;color:Palette.p.ink;horizontal-alignment:center;font-size:14px;font-weight:600;}
-                gallery := ListView {x:14px;y:85px;width:334px;height:172px;
+                gallery := ListView {x:14px;y:80px;width:334px;height:129px;
                     for item[i] in Palette.choices : Rectangle {height:43px;
                         Rectangle {x:2px;y:2px;width:parent.width - 6px;height:39px;border-radius:6px;background:item.base;border-width:i==root.theme ? 2px : 1px;border-color:i==root.theme ? Palette.p.ink : Palette.p.edge;
                             Rectangle {x:8px;y:9px;width:44px;height:21px;border-radius:4px;background:@linear-gradient(90deg,item.start,item.middle,item.end);border-width:1px;border-color:item.ink;}
@@ -225,17 +307,21 @@ export component Player inherits Window {
                         }
                     }
                 }
-                init=>{gallery.content-y = -43px * min(22,root.theme);}
-                Text {x:16px;y:267px;height:34px;text:"Window height";color:Palette.p.ink;font-size:13px;vertical-alignment:center;}
-                for size[j] in ["500","600","700"] : Key {x:125px+j*75px;y:267px;width:70px;height:34px;label:size+" px";lit:root.extra==j*100;tap=>{root.extra=j*100;root.action("apply");}}
-                Text {x:16px;y:313px;height:34px;text:"Window icon";color:Palette.p.ink;font-size:13px;vertical-alignment:center;}
-                for choice[k] in ["Black","Green"] : Key {x:125px+k*113px;y:313px;width:107px;height:34px;label:choice;lit:root.green-icon==(k==1);tap=>{root.green-icon=k==1;root.action("apply");}}
+                init=>{gallery.content-y = -43px * min(23,root.theme);}
+                Text {x:16px;y:215px;height:31px;text:"Window height";color:Palette.p.ink;font-size:13px;vertical-alignment:center;}
+                for size[j] in ["500","600","700"] : Key {x:125px+j*75px;y:215px;width:70px;height:31px;label:size+" px";lit:root.extra==j*100;tap=>{root.extra=j*100;root.action("apply");}}
+                Text {x:16px;y:252px;height:31px;text:"Window icon";color:Palette.p.ink;font-size:13px;vertical-alignment:center;}
+                for choice[k] in ["Black","Green"] : Key {x:125px+k*113px;y:252px;width:107px;height:31px;label:choice;lit:root.green-icon==(k==1);tap=>{root.green-icon=k==1;root.action("apply");}}
+                Text {x:16px;y:289px;height:31px;text:"Title bar";color:Palette.p.ink;font-size:13px;vertical-alignment:center;}
+                for style[j] in ["Windows","Mac"] : Key {x:125px+j*113px;y:289px;width:107px;height:31px;label:style;lit:root.mac-controls==(j==1);tap=>{root.mac-controls=j==1;root.action("apply");}}
+                Text {x:16px;y:326px;height:31px;text:"Corners";color:Palette.p.ink;font-size:13px;vertical-alignment:center;}
+                for shape[j] in ["Square","Rounded"] : Key {x:125px+j*113px;y:326px;width:107px;height:31px;label:shape;lit:root.rounded-corners==(j==1);tap=>{root.rounded-corners=j==1;root.action("apply");}}
             }
-            Text {y:357px;height:24px;color:Palette.p.ink;text:root.notice;horizontal-alignment:center;font-size:13px;}
-            Text {y:389px;height:22px;color:Palette.p.secondary;text:"Muuzika 4.0.0   ·   Vibe-coded by kris";horizontal-alignment:center;font-size:12px;}
+            Text {y:361px;height:24px;color:Palette.p.ink;text:root.notice;horizontal-alignment:center;font-size:13px;}
+            Text {y:389px;height:22px;color:Palette.p.secondary;text:"Muuzika 4.0.1   ·   Vibe-coded by kris";horizontal-alignment:center;font-size:12px;}
         }
     }
     }
-    Rectangle {width:root.width;height:root.height;border-width:1px;border-color:black;}
+    if root.mac-controls : Rectangle {width:root.width;height:root.height;border-radius:root.rounded-corners ? 8px : 0px;border-width:1px;border-color:black;}
 }
 }

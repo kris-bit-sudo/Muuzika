@@ -5,7 +5,7 @@ fn main() {
         .set_icon("fekete.ico")
         .set_icon_with_id("zold.ico", "2")
         .set("ProductName", "Muuzika")
-        .set("FileDescription", "Muuzika 4.0.0")
+        .set("FileDescription", "Muuzika 4.0.1")
         .compile()
         .unwrap();
 }
